@@ -53,10 +53,7 @@ def _print_table(rows: list[tuple[str, float | None, float | None]]) -> None:
     print(f"{'metric'.ljust(w_name)}   {'ours':>8}   {'paper':>8}   {'delta':>8}")
     print("-" * (w_name + 32))
     for name, ours, paper in rows:
-        if ours is None or paper is None:
-            delta_str = "—"
-        else:
-            delta_str = f"{ours - paper:+.4f}"
+        delta_str = "—" if ours is None or paper is None else f"{ours - paper:+.4f}"
         print(f"{name.ljust(w_name)}   {_fmt(ours):>8}   {_fmt(paper):>8}   {delta_str:>8}")
 
 
@@ -82,7 +79,11 @@ def _parity_classification(cfg: ClassificationConfig, ckpt: Path) -> None:
     print("\n=== Classification parity (vs. Mommert et al. 2020, Table 1 / abstract) ===")
     _print_table(
         [
-            ("test accuracy", float(acc) if acc is not None else None, PAPER["classification_accuracy"]),
+            (
+                "test accuracy",
+                float(acc) if acc is not None else None,
+                PAPER["classification_accuracy"],
+            ),
             ("test AUC", float(auc) if auc is not None else None, PAPER["classification_auc"]),
         ]
     )

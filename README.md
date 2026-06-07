@@ -108,19 +108,21 @@ area-ratio histograms (segmentation) into
 
 ## Dev Loop
 
-```bash
-make install          # uv sync --extra dev
-make lint             # ruff check + ruff format --check
-make format           # auto-fix
-make test             # pytest
-make clean
-```
-
-Pre-commit hooks:
+These commands work on Windows, macOS, and Linux with no extra tooling:
 
 ```bash
-uv run pre-commit install
+uv sync --extra dev            # install / update the dev environment
+uv run ruff check .            # lint
+uv run ruff format --check .   # format check (CI-style, no writes)
+uv run ruff format .           # auto-format
+uv run pytest                  # run the default test suite (fast)
+uv run pre-commit install      # enable the git pre-commit hooks
 ```
+
+On macOS/Linux the `Makefile` provides the same steps as shortcuts (`make
+install`, `make lint`, `make format`, `make test`, `make clean`) — they just
+wrap the `uv run` commands above. `make` isn't installed by default on Windows,
+so prefer the explicit `uv run` forms there.
 
 ## Citation
 

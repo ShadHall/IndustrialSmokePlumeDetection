@@ -12,6 +12,7 @@ the Trainer, so accumulation hooks into ``on_*_epoch_end`` instead.
 
 from __future__ import annotations
 
+import contextlib
 from pathlib import Path
 from typing import Any
 
@@ -241,10 +242,8 @@ def _collect_val_samples(trainer: L.Trainer, n: int) -> list[dict[str, torch.Ten
     if dm is None:
         return []
     # Ensure val split is set up (safe no-op if already done).
-    try:
+    with contextlib.suppress(Exception):
         dm.setup(stage="fit")
-    except Exception:
-        pass
     try:
         loader = dm.val_dataloader()
     except Exception:

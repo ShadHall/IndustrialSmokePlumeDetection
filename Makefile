@@ -40,5 +40,4 @@ eval-seg:
 	uv run python -m smoke_detection.cli.eval --config configs/segmentation/default.yaml --ckpt $(CKPT)
 
 clean:
-	rm -rf lightning_logs/ .pytest_cache/ .ruff_cache/
-	find . -type d -name __pycache__ -exec rm -rf {} +
+	uv run python -c "import shutil, pathlib; [shutil.rmtree(p, ignore_errors=True) for p in ('lightning_logs', '.pytest_cache', '.ruff_cache')]; [shutil.rmtree(p, ignore_errors=True) for p in pathlib.Path('.').rglob('__pycache__')]"

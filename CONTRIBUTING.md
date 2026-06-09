@@ -4,18 +4,14 @@ Thanks for your interest in contributing.
 
 ## Dev Setup
 
-1. Install [`uv`](https://github.com/astral-sh/uv).
-2. Clone the repo and install dev dependencies:
+See [`SETUP.md`](SETUP.md) for the full from-scratch guide (NVIDIA driver, `uv`
+install, environment verification). The short version, once you have `uv`:
 
-   ```bash
-   uv sync --extra dev
-   ```
-
-3. Install pre-commit hooks:
-
-   ```bash
-   uv run pre-commit install
-   ```
+```bash
+uv sync --extra dev
+uv run pre-commit install
+uv run python scripts/check_env.py   # verify the environment
+```
 
 ## Branching
 
@@ -26,11 +22,11 @@ Thanks for your interest in contributing.
 ## Code Style
 
 - Formatter + linter: [`ruff`](https://docs.astral.sh/ruff/) (config in `pyproject.toml`).
-- Run locally:
+- Run locally (cross-platform):
 
   ```bash
-  make lint     # check
-  make format   # auto-fix
+  uv run ruff check .      # lint
+  uv run ruff format .     # auto-fix
   ```
 
 - Line length 100. Target Python 3.11.
@@ -43,11 +39,13 @@ Thanks for your interest in contributing.
   - **`slow`** — pretrained ResNet-50 load, overfitting sanity loops.
   - **`gpu`** — requires CUDA; auto-skipped when unavailable.
   - **`e2e`** — CLI end-to-end, fast_dev_run, checkpoint round-trip.
-- Make targets:
-  - `make test` — default + slow tiers with an 80% coverage gate.
-  - `make test-e2e` — e2e tier only.
-  - `make test-gpu` — gpu tier only.
-  - `make test-all` — everything except `gpu`.
+- Run them (cross-platform):
+  - `uv run pytest` — default fast tier (what CI's first test step runs).
+  - `uv run pytest -m slow` — slow tier.
+  - `uv run pytest -m e2e --timeout=300` — e2e tier.
+  - `uv run pytest -m gpu` — gpu tier (needs CUDA).
+
+  On macOS/Linux the `Makefile` wraps these as `make test` / `make test-e2e` / `make test-gpu` / `make test-all`.
 - Pretrained weights are cached under `~/.cache/torch/hub/checkpoints/`. In CI
   they're restored by `actions/cache` keyed on `resnet50-imagenet-v1`. Bump
   the key if the torchvision weights URL changes upstream.

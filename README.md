@@ -35,8 +35,11 @@ tests/                   pytest scaffolding
 
 ## Installation
 
-Requires Python >= 3.11 (3.12 recommended; see `.python-version`) and
-[`uv`](https://github.com/astral-sh/uv).
+**New here?** See [`SETUP.md`](SETUP.md) for the full from-scratch guide (NVIDIA
+driver, `uv` install, environment verification, troubleshooting).
+
+If you already have [`uv`](https://github.com/astral-sh/uv) and a recent NVIDIA
+driver (Python >= 3.11; 3.12 recommended, see `.python-version`):
 
     uv sync --extra dev
 

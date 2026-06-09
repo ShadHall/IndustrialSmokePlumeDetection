@@ -64,3 +64,16 @@ def test_main_exits_zero_in_dev_env(mod, capsys):
     out = capsys.readouterr().out
     assert "Environment" in out
     assert rc == 0  # a correctly-set-up env has no FAIL
+
+
+def test_main_require_gpu_exits_nonzero_when_no_gpu(mod, monkeypatch):
+    import torch
+
+    monkeypatch.setattr(torch.cuda, "is_available", lambda: False)
+    assert mod.main(["--require-gpu"]) == 1
+
+
+def test_weights_cache_returns_valid_check(mod):
+    result = mod.check_weights_cache()
+    assert result.status in ("PASS", "WARN")
+    assert result.name == "ResNet-50 weights"

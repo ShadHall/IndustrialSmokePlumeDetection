@@ -101,12 +101,12 @@ def check_cuda(require_gpu: bool) -> Check:
 
 
 def _parse_driver_version(nvidia_smi_output: str) -> str | None:
-    m = re.search(r"Driver Version:\s*([\d.]+)", nvidia_smi_output)
+    m = re.search(r"Driver Version:\s*(\d+(?:\.\d+)+)", nvidia_smi_output)
     return m.group(1) if m else None
 
 
 def _version_tuple(v: str) -> tuple[int, ...]:
-    return tuple(int(x) for x in v.split("."))
+    return tuple(int(x) for x in v.split(".") if x)
 
 
 def check_driver() -> Check:
@@ -120,15 +120,21 @@ def check_driver() -> Check:
     found = _parse_driver_version(out)
     if found is None:
         return Check(WARN, "NVIDIA driver", "could not parse driver version")
+    # minimum is None for unrecognised platforms (e.g. macOS); skip the version check.
     minimum = MIN_DRIVER.get(sys.platform)
     if minimum and _version_tuple(found) < _version_tuple(minimum):
         return Check(WARN, "NVIDIA driver", f"{found} (< {minimum} required for cu124)")
-    suffix = f" (>= {minimum})" if minimum else ""
+    suffix = f" (>= {minimum})" if minimum else " (no minimum for this platform)"
     return Check(PASS, "NVIDIA driver", f"{found}{suffix}")
 
 
 def check_weights_cache() -> Check:
-    cache = Path.home() / ".cache" / "torch" / "hub" / "checkpoints"
+    try:
+        import torch
+
+        cache = Path(torch.hub.get_dir()) / "checkpoints"
+    except Exception:
+        cache = Path.home() / ".cache" / "torch" / "hub" / "checkpoints"
     hits = sorted(cache.glob("resnet50-*.pth")) if cache.exists() else []
     if hits:
         return Check(PASS, "ResNet-50 weights", f"cached: {hits[0].name}")

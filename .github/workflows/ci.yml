@@ -43,6 +43,8 @@ jobs:
           key: resnet50-imagenet-v1
       - name: Warm torchvision weights cache
         run: uv run python -c "from torchvision.models import resnet50, ResNet50_Weights; resnet50(weights=ResNet50_Weights.IMAGENET1K_V1)"
+      - name: Environment doctor
+        run: uv run python scripts/check_env.py
       - name: Pytest (fast tier)
         run: uv run pytest -m "not slow and not e2e and not gpu"
       - name: Pytest (slow tier + coverage gate)

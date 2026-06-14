@@ -13,13 +13,15 @@ Usage:
         --config configs/classification/paper.yaml \\
         --ckpt lightning_logs/classification_4ch_resnet50_paper/version_0/checkpoints/last.ckpt
 
-Prints a side-by-side table to stdout. Exits 0 regardless of parity; the
-point of this script is reporting, not gating.
+Prints a side-by-side table to stdout. With ``--json`` it also writes a signed
+parity report (per-metric pass/fail vs the deltas in docs/EVALUATION_PROTOCOL.md);
+with ``--gate`` it exits non-zero when a blocking metric misses parity.
 """
 
 from __future__ import annotations
 
 import argparse
+import json
 from pathlib import Path
 
 import numpy as np
@@ -32,6 +34,7 @@ from smoke_detection.configs.loader import load_config
 from smoke_detection.configs.segmentation import SegmentationConfig
 from smoke_detection.data.classification_datamodule import ClassificationDataModule
 from smoke_detection.data.segmentation_datamodule import SegmentationDataModule
+from smoke_detection.evaluation.parity_report import build_parity_report
 from smoke_detection.training.classification_module import ClassificationModule
 from smoke_detection.training.segmentation_module import SegmentationModule
 
@@ -57,7 +60,7 @@ def _print_table(rows: list[tuple[str, float | None, float | None]]) -> None:
         print(f"{name.ljust(w_name)}   {_fmt(ours):>8}   {_fmt(paper):>8}   {delta_str:>8}")
 
 
-def _parity_classification(cfg: ClassificationConfig, ckpt: Path) -> None:
+def _parity_classification(cfg: ClassificationConfig, ckpt: Path) -> dict[str, float | None]:
     dm = ClassificationDataModule(
         data_root=cfg.paths.data_root,
         batch_size=cfg.data.batch_size,
@@ -87,9 +90,13 @@ def _parity_classification(cfg: ClassificationConfig, ckpt: Path) -> None:
             ("test AUC", float(auc) if auc is not None else None, PAPER["classification_auc"]),
         ]
     )
+    return {
+        "classification_accuracy": float(acc) if acc is not None else None,
+        "classification_auc": float(auc) if auc is not None else None,
+    }
 
 
-def _parity_segmentation(cfg: SegmentationConfig, ckpt: Path) -> None:
+def _parity_segmentation(cfg: SegmentationConfig, ckpt: Path) -> dict[str, float | None]:
     dm = SegmentationDataModule(
         data_root=cfg.paths.data_root,
         batch_size=1,
@@ -140,6 +147,11 @@ def _parity_segmentation(cfg: SegmentationConfig, ckpt: Path) -> None:
             ),
         ]
     )
+    return {
+        "segmentation_iou": float(iou) if iou is not None else None,
+        "segmentation_img_accuracy": float(img_acc) if img_acc is not None else None,
+        "segmentation_area_ratio_abs_error": mean_abs_err,
+    }
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -147,17 +159,30 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--config", required=True, type=Path)
     parser.add_argument("--ckpt", required=True, type=Path)
     parser.add_argument("--override", action="append", default=[])
+    parser.add_argument("--json", type=Path, default=None, help="Write a signed JSON parity report")
+    parser.add_argument(
+        "--gate", action="store_true", help="Exit non-zero if any blocking metric misses parity"
+    )
     args = parser.parse_args(argv)
 
     cfg = load_config(args.config, overrides=args.override)
     seed_everything(cfg.seed, deterministic=cfg.trainer.deterministic)
 
     if isinstance(cfg, ClassificationConfig):
-        _parity_classification(cfg, args.ckpt)
+        measured = _parity_classification(cfg, args.ckpt)
     elif isinstance(cfg, SegmentationConfig):
-        _parity_segmentation(cfg, args.ckpt)
+        measured = _parity_segmentation(cfg, args.ckpt)
     else:
         raise RuntimeError(f"Unsupported config type: {type(cfg).__name__}")
+
+    report = build_parity_report(measured)
+    print(f"\noverall_pass={report['overall_pass']}  signature={report['signature'][:12]}…")
+    if args.json is not None:
+        args.json.parent.mkdir(parents=True, exist_ok=True)
+        args.json.write_text(json.dumps(report, indent=2, sort_keys=True), encoding="utf-8")
+        print(f"wrote parity report -> {args.json}")
+    if args.gate and not report["overall_pass"]:
+        return 1
     return 0
 
 

@@ -10,6 +10,20 @@
 
 ---
 
+## STATUS (2026-06-14)
+
+- **Phase A (Tasks 1–9): COMPLETE & verified.** Export wrappers, checkpoint loader, manifest,
+  golden mechanism, `export_models.py`, `build_bundle.py`, `accept_bundle.py`, and all four contract
+  docs are implemented, unit-tested (full suite green, 88% cov), and proven end-to-end live
+  (export→bundle→golden→onnxruntime gate→cascade ACCEPTED). Branch `feat/plume-detection-bundle`.
+- **Task 12 (signed parity report): COMPLETE.**
+- **Phase B (Tasks 10–11, 13–15): PENDING DATA.** Dataset (Zenodo 4250706, 6.0 GB) is downloading;
+  existing checkpoints are dev-quality (epoch=1) so real training is required. RTX 3070 Laptop = 8 GB
+  VRAM → paper batch sizes (clf 30 / seg 60) need reducing or grad-accum to fit. These bars are the
+  remaining long pole and depend on a multi-hour training run.
+
+---
+
 ## Cross-repo context (read before starting)
 
 PACT = sibling repo `Plume-Autonomous-Classification-and-Tracking` (Python `uv` workspace, **do not commit into it**).

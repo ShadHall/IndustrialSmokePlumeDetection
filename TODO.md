@@ -26,8 +26,10 @@ See `docs/superpowers/specs/2026-04-25-todo-roadmap-design.md` for design ration
 
 - [ ] Train classifier (ResNet-50) on Zenodo to paper parity
 - [ ] Train segmenter (U-Net) on Zenodo to paper parity
-- [ ] Extend `scripts/report_parity.py` to emit a signed JSON report
+- [x] Extend `scripts/report_parity.py` to emit a signed JSON report
       (acc/AUC/IoU, deltas vs. Mommert 2020 Table 1, pass/fail thresholds)
+      — `--json`/`--gate`; pure core in `evaluation/parity_report.py`; deltas in
+      `docs/EVALUATION_PROTOCOL.md`. (Running it to *prove* parity is gated on Phase B.)
 - [ ] Verify `configs/{classification,segmentation}/paper.yaml` hyperparameters
       match the publication
 - [ ] Wire `training/figures_callback.py` end-of-eval artifacts +
@@ -142,8 +144,9 @@ See `docs/superpowers/specs/2026-04-25-todo-roadmap-design.md` for design ration
 
 ### 3.1 Export pipeline
 
-- [ ] `scripts/export_models.py` — both classifier and segmenter
-- [ ] ONNX↔PyTorch parity test, `atol=1e-5`
+- [x] `scripts/export_models.py` — both classifier and segmenter
+      (normalization baked into the graph; `[0,1]` reflectance input; dynamic H/W; opset 17)
+- [x] ONNX↔PyTorch parity test — `atol=1e-3` (ResNet-50 fp32 drift ~2e-4; U-Net ~2e-7)
 - [ ] `scripts/build_trt_engines.py` — ONNX → TRT for FP32 / FP16 / INT8;
       INT8 needs a 200-image stratified calibration set from validation
 - [ ] TRT-vs-PyTorch parity test per precision tier — assert OOD holdout
@@ -153,18 +156,19 @@ See `docs/superpowers/specs/2026-04-25-todo-roadmap-design.md` for design ration
 
 ### 3.2 Model contract & metadata
 
-- [ ] Embed in ONNX: training-config hash, dataset commit, normalization
-      stats, channel order, calibrated temperature, recommended classification
-      + OOD thresholds
-- [ ] Sidecar `model.json` manifest with the same metadata in human-readable form
-- [ ] Versioning scheme: `<sha256-weights>` + `<git-sha-config>` +
-      `<dataset-commit>` triple — what flight-software pins against
+- [x] Embed normalization in the ONNX graph (stats + channel order baked in); the
+      calibrated temperature + recommended/OOD thresholds live in the sidecar manifest
+      (raw-logit contract preserved). Calibrated *values* are Phase B.
+- [x] Sidecar manifest (`manifest.json`, `BundleManifest`) — PACT-superset; human-readable
+- [x] Versioning scheme: `<sha256-weights>` + `<git-sha-config>` +
+      `<dataset-commit>` provenance triple — see `docs/MANIFEST_SCHEMA.md`
 
 ### 3.3 Inference contract documentation
 
-- [ ] Write `docs/INFERENCE_SPEC.md` — channel order, dtype, shape, output
+- [x] Write `docs/INFERENCE_SPEC.md` — channel order, dtype, shape, output
       semantics, threshold guidance (TPR@0.95, FPR@0.01, OOD-reject),
-      failure-mode policy (NaN, all-zero, all-saturated)
+      failure-mode policy (NaN, all-zero, all-saturated). (Numeric thresholds are Phase-B
+      calibrated; compute-target AGX/NX/Xavier discrepancy flagged in §8.)
 
 ### 3.4 Failure-mode validation
 

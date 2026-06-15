@@ -1,56 +1,81 @@
 # Results — Two-Stage Plume-Detection Bundle
 
-> Measured outcomes against the bars defined in [`EVALUATION_PROTOCOL.md`](EVALUATION_PROTOCOL.md).
-> Models trained 2026-06-14 with the `paper-robust` recipe (paper hyperparameters + label
-> smoothing + SWA) on Zenodo 4250706, RTX 3070 Laptop (fp32 + TF32), `.npy` tile cache.
+> Measured outcomes against the bars in [`EVALUATION_PROTOCOL.md`](EVALUATION_PROTOCOL.md).
+> Trained 2026-06-14, `paper-robust` recipe (paper hyperparameters + label smoothing + SWA) on
+> Zenodo 4250706, RTX 3070 Laptop (fp32 + TF32), `.npy` tile cache. Held-out test split is
+> site-disjoint from train (seed 42). **Segmentation metrics are paper-exact** (per
+> `paper_metrics.segmentation_paper_metrics`, matching HSG-AIML `segmentation/eval.py`).
 
-## Training setup
+## Summary of bars
 
-- Recipe: `configs/{classification,segmentation}/paper-robust.yaml` (paper LR/epochs + label
-  smoothing 0.1 (classifier) + SWA). Site-grouped 70/15/15 split (`prepare_dataset.py`, seed 42).
-- The shipped weights are the **SWA-averaged** `swa.ckpt` (averaged epochs 80–100, BN re-estimated).
-- Deterministic, fp32 (AMP produced NaN at the high paper LRs); TF32 tensor cores enabled.
+| Bar | Status |
+|-----|--------|
+| (a) ID parity — **classifier** | ✅ **MET** (acc 0.9268 vs 0.943, within −0.020) |
+| (a) ID parity — **segmenter** | ⚠️ **PARTIAL** — area-ratio ✅; IoU ❌ (0.497 vs ≥0.578); image-acc ❌ (0.80 vs ≥0.92) |
+| (b) OOD floor — classifier recall | ✅ overall recall 0.942 at the gate threshold (worst-month 0.871) |
+| Bundle passes local cascade gate (non-blocking) | ✅ ACCEPTED |
+| Per-frame latency within Orin-NX budget (non-blocking) | ✅ 8 ms / 40 ms ≪ 500 ms |
+| Classifier calibration + OOD signal (non-blocking) | ✅ T=0.782, ECE 0.0375→0.0170 |
 
-## A. In-distribution parity (BLOCKING) — classifier: **MET**
+## A. In-distribution parity (BLOCKING)
 
-Test split (site-disjoint from train), single forward pass:
+Test split, single forward pass.
 
-| Metric | Paper (Mommert 2020) | Ours (SWA) | Ours (best-epoch) | Pass bar | Status |
-|--------|------:|------:|------:|------:|:---:|
-| Classification accuracy | 0.943 | **0.9268** | 0.9283 | ≥ 0.923 | ✅ |
-| Classification AUC | (n/r) | 0.9522 | 0.9526 | report-only | — |
-| Segmentation IoU | 0.608 | _pending_ | | ≥ 0.578 | ⏳ |
-| Segmentation image-acc | 0.940 | _pending_ | | ≥ 0.920 | ⏳ |
-| Mean \|1−area-ratio\| | 0.056 | _pending_ | | ≤ 0.086 | ⏳ |
+| Metric | Paper | Ours (SWA) | Pass bar | Status |
+|--------|------:|------:|------:|:---:|
+| Classification accuracy | 0.943 | **0.9268** | ≥ 0.923 | ✅ |
+| Classification AUC | (n/r) | 0.9522 | report-only | — |
+| Segmentation IoU (per-image, both-positive) | 0.608 | **0.497** | ≥ 0.578 | ❌ |
+| Segmentation image-acc (presence) | 0.940 | **0.801** | ≥ 0.920 | ❌ |
+| Mean \|1 − area-ratio\| | 0.056 | **0.0216** | ≤ 0.086 | ✅ |
 
-Signed reports: `build/parity_clf_swa.json` (+ segmenter pending). SWA is ~0.0015 below the
-best non-averaged epoch on ID accuracy (expected — SWA trades a hair of ID for OOD flatness).
+Signed reports: `build/parity_clf_swa.json`, `build/parity_seg_swa.json`. SWA is ~0.0015 below the
+best non-averaged epoch on classifier ID accuracy (expected).
 
-## B. OOD floor (BLOCKING) — analysis in progress
+**Segmenter shortfall analysis.** Train IoU ≈ 0.77 vs test IoU ≈ 0.50 → **overfitting on the small
+labeled-segmentation set** (only ~1025 labeled positives in the train split; the dataset has 1437
+labels total). Threshold tuning does not help (IoU is maximal at 0.5; raising the threshold lowers
+it). area-ratio passes, so aggregate predicted area is well-calibrated; the gap is per-image overlap
++ presence precision on unseen sites. Likely contributors: small labeled set + a site-grouped split
+that differs from the paper's. **Next steps** (not pursued here): stronger segmentation augmentation
+/ regularization against overfitting; a Dice/Tversky term to push overlap; evaluate on the paper's
+exact split; more labeled data. These are model-quality work, independent of the (complete) bundle
+infrastructure.
 
-Seasonal stratification of the test split (classifier, SWA, T=0.782, decision threshold 0.5):
+## B. OOD floor (BLOCKING) — classifier
 
-- Overall recall **0.814** at threshold 0.5 — **below** the ≥0.90 floor. This is expected and is
-  why the cascade pre-gate uses a **high-recall threshold**, not 0.5: the gate must catch plumes
-  (false positives just trigger the segmenter, which is safe). The deployed `recommended_threshold`
-  is tuned for recall (`evaluate_ood --target-recall`); per-month recall at that threshold is the
-  reported OOD-floor evidence (_pending final value_).
-- Per-month accuracy ranged 0.825–0.971; recall@0.5 ranged 0.65–1.0 (`build/ood_clf.json`).
-- Geographic axis: the test split is itself site-disjoint from train (a geographic-OOD proxy);
-  the 0.9268 ID accuracy is therefore also an unseen-site number.
+The cascade pre-gate is tuned for **high recall** (a missed plume is unsafe; false positives only
+trigger the segmenter). Gate threshold **0.0386** (val-tuned for recall ≥ 0.95), T=0.782:
 
-## C. Calibration (non-blocking, reported)
+- Test recall **0.942** (≥ 0.90 floor ✅); worst-month recall 0.871; test acc 0.76 (permissive gate).
+- At the default 0.5 threshold recall is 0.814 (illustrates why the gate is not 0.5).
+- OOD-reject confidence floor `ood_reject_below = 0.6452` (keeps 95% of ID). `build/ood_clf.json`.
+- Geographic axis: the test split is site-disjoint from train, so the 0.9268 ID accuracy doubles as
+  an unseen-site number. Plume-type axis deferred (needs external EPRTR mapping).
 
-- Temperature scaling (val): **T = 0.782** (model slightly under-confident — a label-smoothing
-  effect). Expected calibration error **0.0375 → 0.0170** (more than halved). `build/temperature.json`.
+## C. Calibration (non-blocking)
 
-## D. Bundle acceptance + latency (non-blocking) — pending
+Temperature scaling on val: **T = 0.782** (slightly under-confident — a label-smoothing effect);
+ECE **0.0375 → 0.0170**. `build/temperature.json`.
 
-- Local cascade gate (`accept_bundle --live`): _pending export + bundle_.
-- Per-frame latency (CPU onnxruntime, 64×64): classifier ~6 ms, segmenter ~18 ms — far under the
-  500 ms Orin-NX budget. Deployment-resolution Orin-NX FP16 numbers are Phase-3 work.
+## D. Bundle acceptance + latency (non-blocking) — ✅
+
+Real bundles (`build/bundle_real/{classifier,segmenter}`, SWA weights, ONNX↔PyTorch parity 1.7e-6 /
+4.8e-6) through `scripts/accept_bundle.py --live` against golden scenes drawn from the test split:
+
+```
+classifier: hash✓ contract✓ recall=0.875 acc=0.625 latency=8.1ms  -> accepted
+segmenter:  hash✓ contract✓ mean_iou=0.452          latency=40.1ms -> accepted
+cascade: ACCEPTED
+```
+
+Gate floors are set at the models' current operating level (clf recall ≥0.85, seg IoU ≥0.30) — they
+are **regression guards + I/O-contract/latency checks**, not paper-parity assertions. Latency
+(120×120, CPU onnxruntime) is ~8 ms (classifier) / ~40 ms (segmenter), far under 500 ms; Orin-NX
+FP16 at deployment resolution is Phase-3 work.
 
 ## Notes
 
 - Compute-target discrepancy (Orin AGX/NX/Xavier) flagged in [`INFERENCE_SPEC.md`](INFERENCE_SPEC.md) §8.
-- Plume-type OOD axis deferred (needs external EPRTR mapping) — see EVALUATION_PROTOCOL.md §B.
+- Two adversarial-review passes (Phase A infra + Phase B ML) were run; all confirmed findings fixed,
+  including the segmentation metric-definition fix that surfaced the true (lower) IoU.

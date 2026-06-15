@@ -103,6 +103,21 @@ class UNet(nn.Module):
         return self.outc(x)
 
 
-def build_segmenter(in_channels: int = 4, n_classes: int = 1, bilinear: bool = True) -> nn.Module:
-    """Return a fresh 4-channel U-Net."""
+def build_segmenter(
+    in_channels: int = 4,
+    n_classes: int = 1,
+    bilinear: bool = True,
+    architecture: str = "unet",
+    pretrained: bool = True,
+) -> nn.Module:
+    """Return a segmenter. ``architecture`` selects the from-scratch U-Net
+    (``"unet"``) or the ImageNet-pretrained ResNet-34 encoder U-Net
+    (``"unet_resnet34"``); both map ``(N, in_channels, H, W)`` -> logits
+    ``(N, n_classes, H, W)`` and are drop-in for the export wrapper."""
+    if architecture == "unet_resnet34":
+        # Imported lazily so the torchvision-weights dependency is only pulled in
+        # when this architecture is actually requested.
+        from smoke_detection.models.segmenter_resnet_unet import ResNetUNet
+
+        return ResNetUNet(in_channels=in_channels, n_classes=n_classes, pretrained=pretrained)
     return UNet(n_channels=in_channels, n_classes=n_classes, bilinear=bilinear)

@@ -24,10 +24,18 @@ class SegmentationModule(L.LightningModule):
         weight_decay: float = 0.0,
         scheduler: str = "none",
         loss: str = "bce",
+        architecture: str = "unet",
+        pretrained: bool = True,
     ):
         super().__init__()
         self.save_hyperparameters()
-        self.net = build_segmenter(in_channels=in_channels, n_classes=n_classes, bilinear=bilinear)
+        self.net = build_segmenter(
+            in_channels=in_channels,
+            n_classes=n_classes,
+            bilinear=bilinear,
+            architecture=architecture,
+            pretrained=pretrained,
+        )
         self.loss_fn = nn.BCEWithLogitsLoss()
         self.train_iou = BinaryJaccardIndex()
         self.val_iou = BinaryJaccardIndex()

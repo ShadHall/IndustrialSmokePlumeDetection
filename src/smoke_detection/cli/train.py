@@ -59,6 +59,8 @@ def _build_segmentation(cfg: SegmentationConfig):
         weight_decay=cfg.optim.weight_decay,
         scheduler=cfg.optim.scheduler,
         loss=cfg.model.loss,
+        architecture=cfg.model.architecture,
+        pretrained=cfg.model.pretrained,
     )
     datamodule = SegmentationDataModule(
         data_root=cfg.paths.data_root,

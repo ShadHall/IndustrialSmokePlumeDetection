@@ -1,0 +1,46 @@
+# Segmentation recipe v4 — transfer learning to close the 4-band parity gap.
+#
+# Root cause of the gap (see docs/GENERALIZATION_REPORT.md): the paper's IoU 0.608
+# is a 12-band U-Net; our deployable model is 4-band by hardware/funding constraint.
+# The v1/v2/v3 from-scratch recipes plateaued at ~0.50 IoU / ~0.80 presence — that
+# is a SMALL-DATA limit (train IoU ~0.77 vs test ~0.50 on ~1025 labeled tiles), not
+# purely an information limit. The canonical fix is an ImageNet-pretrained encoder:
+# its low-level filters generalize far better than features learned from 1k images.
+#
+#   - architecture: unet_resnet34 (ImageNet ResNet-34 encoder + U-Net decoder)
+#   - lr 0.01 (NOT the from-scratch 0.7 — a high LR destroys pretrained weights)
+#   - weight_decay 1e-4 + SWA regularization; BCE loss (preserves presence/area)
+#   - geometric aug (flips/rot90) is already in the pipeline via Randomize
+# Contract is unchanged: still 4-band [0,1] input, exports through NormalizedSegmenter
+# (verified ONNX parity 7e-8). Ablate against paper-robust.yaml (v1).
+
+task: segmentation
+seed: 42
+trainer:
+  max_epochs: 200
+  accelerator: auto
+  devices: auto
+  precision: "32"
+  deterministic: true
+  log_every_n_steps: 10
+paths:
+  data_root: data
+  output_dir: lightning_logs
+  experiment_name: segmentation_4ch_resnet34_unet_v4
+optim:
+  lr: 0.01
+  momentum: 0.9
+  weight_decay: 1.0e-4
+  scheduler: plateau
+  swa: true
+  swa_lrs: 0.005
+model:
+  architecture: unet_resnet34
+  in_channels: 4
+  n_classes: 1
+  pretrained: true
+  loss: bce
+data:
+  batch_size: 32
+  num_workers: 4
+  crop_size: 90

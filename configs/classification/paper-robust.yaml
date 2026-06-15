@@ -1,0 +1,35 @@
+# Paper recipe + Phase-1 generalization knobs for classification.
+# Same hyperparameters as paper.yaml, plus label smoothing + SWA for better
+# OOD calibration/generalization (single forward pass on Orin — deploy-safe).
+# Ablate knob-by-knob against paper.yaml and record in docs/GENERALIZATION_REPORT.md.
+
+task: classification
+seed: 42
+trainer:
+  max_epochs: 100
+  accelerator: auto
+  devices: auto
+  precision: "32"
+  deterministic: true
+  log_every_n_steps: 10
+paths:
+  data_root: data
+  output_dir: lightning_logs
+  experiment_name: classification_4ch_resnet50_paper_robust
+optim:
+  lr: 0.3
+  momentum: 0.7
+  weight_decay: 0.0
+  scheduler: plateau
+  label_smoothing: 0.1
+  swa: true
+  swa_lrs: 0.05
+model:
+  backbone: resnet50
+  pretrained: true
+  in_channels: 4
+data:
+  batch_size: 30
+  num_workers: 4
+  crop_size: 90
+  balance: upsample

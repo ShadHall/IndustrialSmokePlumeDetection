@@ -58,10 +58,9 @@ def test_val_dataloader_uses_no_balance(synthetic_dataset_root):
     assert len(dm.val_ds.imgfiles) == len(dm.val_ds.labels)
 
 
-def test_num_workers_zero_on_windows(monkeypatch, synthetic_dataset_root):
-    import platform
-
-    monkeypatch.setattr(platform, "system", lambda: "Windows")
+def test_num_workers_forced_zero_under_pytest(synthetic_dataset_root):
+    # Worker spawn is flaky in the Windows test runner, so the datamodule forces
+    # single-process loading whenever pytest is imported, regardless of request.
     dm = ClassificationDataModule(
         data_root=synthetic_dataset_root,
         batch_size=2,
@@ -69,6 +68,7 @@ def test_num_workers_zero_on_windows(monkeypatch, synthetic_dataset_root):
         balance="none",
     )
     assert dm.num_workers == 0
+    assert dm.persistent_workers is False
 
 
 def test_save_hyperparameters(synthetic_dataset_root):

@@ -25,6 +25,10 @@ dependencies = [
     "pydantic-settings>=2.2",
     "pyyaml>=6.0",
     "pip>=26.0.1",
+    # ONNX export + the local acceptance gate. CPU wheels from PyPI (NOT the
+    # torch cu124 index, which is scoped to torch/torchvision only above).
+    "onnx>=1.16",
+    "onnxruntime>=1.18",
 ]
 
 [project.optional-dependencies]

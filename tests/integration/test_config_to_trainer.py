@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from lightning.pytorch.loggers import CSVLogger
+
 from smoke_detection.cli.train import (
     _build_classification,
     _build_segmentation,
@@ -19,6 +21,16 @@ def _run(cfg):
     trainer = _build_trainer(cfg, monitor=monitor)
     trainer.fit(module, datamodule=dm)
     return trainer
+
+
+def test_trainer_uses_csv_logger(sample_segmentation_config):
+    # CSVLogger writes synchronously per epoch; TensorBoardLogger's async event
+    # writer crashed a long Windows run with PermissionError on the .tfevents file.
+    # (fast_dev_run replaces the logger with a DummyLogger, so disable it here.)
+    cfg = sample_segmentation_config.model_copy(deep=True)
+    cfg.trainer.fast_dev_run = False
+    trainer = _build_trainer(cfg, monitor="val/loss")
+    assert isinstance(trainer.logger, CSVLogger)
 
 
 def test_classification_config_to_trainer_fit(sample_classification_config):

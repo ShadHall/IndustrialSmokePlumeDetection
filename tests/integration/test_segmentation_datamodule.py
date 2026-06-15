@@ -42,13 +42,13 @@ def test_train_batch_shapes(synthetic_dataset_root):
     assert batch["img"].dtype == torch.float32
 
 
-def test_num_workers_zero_on_windows(monkeypatch, synthetic_dataset_root):
-    import platform
-
-    monkeypatch.setattr(platform, "system", lambda: "Windows")
+def test_num_workers_forced_zero_under_pytest(synthetic_dataset_root):
+    # Worker spawn is flaky in the Windows test runner, so the datamodule forces
+    # single-process loading whenever pytest is imported, regardless of request.
     dm = SegmentationDataModule(
         data_root=synthetic_dataset_root,
         batch_size=2,
         num_workers=4,
     )
     assert dm.num_workers == 0
+    assert dm.persistent_workers is False

@@ -1,0 +1,35 @@
+# Paper recipe + Phase-1 generalization knobs for segmentation.
+# Same hyperparameters as paper.yaml, plus SWA for a flatter minimum / better
+# OOD generalization (single forward pass on Orin — deploy-safe). Label smoothing
+# is classifier-only and left off here. Ablate against paper.yaml; record in
+# docs/GENERALIZATION_REPORT.md.
+
+task: segmentation
+seed: 42
+trainer:
+  max_epochs: 300
+  accelerator: auto
+  devices: auto
+  precision: "32"
+  deterministic: true
+  log_every_n_steps: 10
+paths:
+  data_root: data
+  output_dir: lightning_logs
+  experiment_name: segmentation_4ch_unet_paper_robust
+optim:
+  lr: 0.7
+  momentum: 0.7
+  weight_decay: 0.0
+  scheduler: plateau
+  swa: true
+  swa_lrs: 0.05
+model:
+  architecture: unet
+  in_channels: 4
+  n_classes: 1
+  bilinear: true
+data:
+  batch_size: 60
+  num_workers: 4
+  crop_size: 90

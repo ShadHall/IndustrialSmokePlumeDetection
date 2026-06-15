@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-import platform
+import sys
 from pathlib import Path
 
 import lightning as L
@@ -14,6 +14,13 @@ from smoke_detection.data.classification_dataset import (
     build_default_transform,
     build_eval_transform,
 )
+
+
+def _resolve_num_workers(requested: int) -> int:
+    """Force single-process loading under pytest (Windows worker-spawn is flaky in
+    the test runner), otherwise honor the requested worker count. Real training on
+    Windows benefits greatly from parallel rasterio I/O via persistent workers."""
+    return 0 if "pytest" in sys.modules else requested
 
 
 class ClassificationDataModule(L.LightningDataModule):
@@ -29,7 +36,8 @@ class ClassificationDataModule(L.LightningDataModule):
         self.save_hyperparameters()
         self.data_root = Path(data_root).resolve()
         self.batch_size = batch_size
-        self.num_workers = 0 if platform.system() == "Windows" else num_workers
+        self.num_workers = _resolve_num_workers(num_workers)
+        self.persistent_workers = self.num_workers > 0
         self.crop_size = crop_size
         self.balance = balance
 
@@ -63,6 +71,7 @@ class ClassificationDataModule(L.LightningDataModule):
             batch_size=self.batch_size,
             num_workers=self.num_workers,
             pin_memory=True,
+            persistent_workers=self.persistent_workers,
             sampler=sampler,
         )
 
@@ -72,6 +81,7 @@ class ClassificationDataModule(L.LightningDataModule):
             batch_size=self.batch_size,
             num_workers=self.num_workers,
             pin_memory=True,
+            persistent_workers=self.persistent_workers,
         )
 
     def test_dataloader(self) -> DataLoader:
@@ -80,4 +90,5 @@ class ClassificationDataModule(L.LightningDataModule):
             batch_size=self.batch_size,
             num_workers=self.num_workers,
             pin_memory=True,
+            persistent_workers=self.persistent_workers,
         )

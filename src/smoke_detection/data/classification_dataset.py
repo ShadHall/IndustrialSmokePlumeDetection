@@ -11,11 +11,14 @@ import os
 from pathlib import Path
 
 import numpy as np
-import rasterio as rio
 from torch.utils.data import Dataset
 from torchvision.transforms import Compose
 
 from smoke_detection.common.paths import classification_split
+
+# Re-export _pad_to_120 (moved to tile_io) so existing importers keep working.
+from smoke_detection.data.tile_io import _pad_to_120 as _pad_to_120
+from smoke_detection.data.tile_io import read_4band_120
 from smoke_detection.data.transforms import Normalize, RandomCrop, Randomize, ToTensor
 
 
@@ -111,10 +114,9 @@ class SmokePlumeDataset(Dataset):
         self.negative_indices = np.arange(len(self.labels), dtype=np.intp)[self.labels == False]  # noqa: E712
 
     def __getitem__(self, idx: int) -> dict:
-        imgfile = rio.open(self.imgfiles[idx])
-        # Sentinel-2 bands: B2(490), B3(560), B4(665), B8(842)
-        imgdata = np.array([imgfile.read(i) for i in [2, 3, 4, 8]], dtype=np.float32)
-        imgdata = _pad_to_120(imgdata)
+        # 4-band (B2,B3,B4,B8) read, padded to 120x120, served from the .npy cache
+        # when present (see tile_io.read_4band_120).
+        imgdata = read_4band_120(self.imgfiles[idx])
 
         sample = {
             "idx": idx,
@@ -125,21 +127,6 @@ class SmokePlumeDataset(Dataset):
         if self.transform:
             sample = self.transform(sample)
         return sample
-
-
-def _pad_to_120(imgdata: np.ndarray) -> np.ndarray:
-    """Right-/bottom-pad (by repeating the last row/col) to enforce 120x120."""
-    if imgdata.shape[1] != 120:
-        new = np.empty((imgdata.shape[0], 120, imgdata.shape[2]), dtype=imgdata.dtype)
-        new[:, : imgdata.shape[1], :] = imgdata
-        new[:, imgdata.shape[1] :, :] = imgdata[:, imgdata.shape[1] - 1 :, :]
-        imgdata = new
-    if imgdata.shape[2] != 120:
-        new = np.empty((imgdata.shape[0], 120, 120), dtype=imgdata.dtype)
-        new[:, :, : imgdata.shape[2]] = imgdata
-        new[:, :, imgdata.shape[2] :] = imgdata[:, :, imgdata.shape[2] - 1 :]
-        imgdata = new
-    return imgdata
 
 
 def build_default_transform(crop_size: int = 90) -> Compose:

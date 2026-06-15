@@ -6,8 +6,12 @@ import argparse
 from pathlib import Path
 
 import lightning as L
-from lightning.pytorch.callbacks import LearningRateMonitor, ModelCheckpoint
-from lightning.pytorch.loggers import TensorBoardLogger
+from lightning.pytorch.callbacks import (
+    LearningRateMonitor,
+    ModelCheckpoint,
+    StochasticWeightAveraging,
+)
+from lightning.pytorch.loggers import CSVLogger
 
 from smoke_detection.common.logging import get_logger
 from smoke_detection.common.seed import seed_everything
@@ -32,6 +36,7 @@ def _build_classification(cfg: ClassificationConfig):
         momentum=cfg.optim.momentum,
         weight_decay=cfg.optim.weight_decay,
         scheduler=cfg.optim.scheduler,
+        label_smoothing=cfg.optim.label_smoothing,
     )
     datamodule = ClassificationDataModule(
         data_root=cfg.paths.data_root,
@@ -53,19 +58,28 @@ def _build_segmentation(cfg: SegmentationConfig):
         momentum=cfg.optim.momentum,
         weight_decay=cfg.optim.weight_decay,
         scheduler=cfg.optim.scheduler,
+        loss=cfg.model.loss,
+        architecture=cfg.model.architecture,
+        pretrained=cfg.model.pretrained,
     )
     datamodule = SegmentationDataModule(
         data_root=cfg.paths.data_root,
         batch_size=cfg.data.batch_size,
         num_workers=cfg.data.num_workers,
         crop_size=cfg.data.crop_size,
+        spectral_jitter=cfg.data.spectral_jitter,
+        gaussian_noise=cfg.data.gaussian_noise,
     )
     monitor = "val/loss"
     return module, datamodule, monitor
 
 
 def _build_trainer(cfg: BaseConfig, monitor: str) -> L.Trainer:
-    logger = TensorBoardLogger(
+    # CSVLogger (not TensorBoardLogger): TB's async event-file writer crashed a
+    # long Windows training run with PermissionError on the .tfevents file mid-fit.
+    # CSV writes synchronously at epoch boundaries (no background thread, far lower
+    # file-lock collision risk) and still exposes ``log_dir`` for the figures callback.
+    logger = CSVLogger(
         save_dir=str(cfg.paths.output_dir),
         name=cfg.paths.experiment_name,
     )
@@ -79,6 +93,11 @@ def _build_trainer(cfg: BaseConfig, monitor: str) -> L.Trainer:
     )
     lr_cb = LearningRateMonitor(logging_interval="epoch")
     figures_cb = TrainingFiguresCallback()
+    callbacks: list[L.Callback] = [checkpoint_cb, lr_cb, figures_cb]
+    if cfg.optim.swa:
+        # SWA averages weights over the tail of training for a flatter minimum
+        # (better generalization). Lightning swaps in the averaged weights at fit end.
+        callbacks.append(StochasticWeightAveraging(swa_lrs=cfg.optim.swa_lrs))
     return L.Trainer(
         max_epochs=cfg.trainer.max_epochs,
         accelerator=cfg.trainer.accelerator,
@@ -90,7 +109,7 @@ def _build_trainer(cfg: BaseConfig, monitor: str) -> L.Trainer:
         fast_dev_run=cfg.trainer.fast_dev_run,
         default_root_dir=str(cfg.paths.output_dir),
         logger=logger,
-        callbacks=[checkpoint_cb, lr_cb, figures_cb],
+        callbacks=callbacks,
     )
 
 
@@ -107,6 +126,11 @@ def main(argv: list[str] | None = None) -> int:
 
     cfg = load_config(args.config, overrides=args.override)
     seed_everything(cfg.seed, deterministic=cfg.trainer.deterministic)
+    # Use TF32 tensor cores for fp32 matmuls (big speedup on the RTX 3070, ample
+    # precision for training; avoids the fp16/AMP NaN seen with the high paper LRs).
+    import torch
+
+    torch.set_float32_matmul_precision("high")
     log.info("Loaded config: task=%s experiment=%s", cfg.task, cfg.paths.experiment_name)
 
     if isinstance(cfg, ClassificationConfig):
@@ -118,6 +142,15 @@ def main(argv: list[str] | None = None) -> int:
 
     trainer = _build_trainer(cfg, monitor=monitor)
     trainer.fit(module, datamodule=datamodule)
+
+    # SWA transfers the averaged weights (+ updated BatchNorm) into the module only
+    # in on_train_end, AFTER ModelCheckpoint has written its files — so last.ckpt /
+    # the best checkpoint hold the NON-averaged model. Persist the averaged weights
+    # explicitly so downstream export/eval actually use the SWA model.
+    if cfg.optim.swa and trainer.checkpoint_callback is not None:
+        swa_path = Path(trainer.checkpoint_callback.dirpath) / "swa.ckpt"
+        trainer.save_checkpoint(str(swa_path))
+        log.info("Saved SWA-averaged checkpoint: %s", swa_path)
     return 0
 
 

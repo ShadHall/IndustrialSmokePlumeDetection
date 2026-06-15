@@ -1,0 +1,47 @@
+# Segmentation recipe v3 — targets v1's overfitting gap (train IoU ~0.77 vs test
+# ~0.50) WITHOUT v2's over-firing pathology.
+#
+# v2 (bce_dice + strong aug) regressed on every paper metric: Dice over-rewards the
+# positive class, so the model fired on empty scenes — image accuracy collapsed
+# (0.80 -> 0.65) and mean |1-area_ratio| blew up (0.022 -> 0.28). Plain BCE in v1
+# avoided exactly that. So v3 keeps BCE and adds ONLY regularization to fight
+# overfitting: gentle augmentation + weight decay + SWA.
+#   - loss: bce            (NOT bce_dice — preserves presence/area calibration)
+#   - spectral_jitter 0.1  (half of v2's 0.2 — mild)
+#   - gaussian_noise  0.05 (half of v2's 0.1 — mild)
+#   - weight_decay    1e-4 regularization
+#   - SWA                  flatter minimum / better generalization
+# Ablate against paper-robust.yaml (v1) and paper-robust-v2.yaml.
+
+task: segmentation
+seed: 42
+trainer:
+  max_epochs: 300
+  accelerator: auto
+  devices: auto
+  precision: "32"
+  deterministic: true
+  log_every_n_steps: 10
+paths:
+  data_root: data
+  output_dir: lightning_logs
+  experiment_name: segmentation_4ch_unet_paper_robust_v3
+optim:
+  lr: 0.7
+  momentum: 0.7
+  weight_decay: 1.0e-4
+  scheduler: plateau
+  swa: true
+  swa_lrs: 0.05
+model:
+  architecture: unet
+  in_channels: 4
+  n_classes: 1
+  bilinear: true
+  loss: bce
+data:
+  batch_size: 60
+  num_workers: 4
+  crop_size: 90
+  spectral_jitter: 0.1
+  gaussian_noise: 0.05

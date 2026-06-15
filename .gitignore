@@ -168,3 +168,6 @@ notebooks/*
 !notebooks/.gitkeep
 # Added by code-review-graph
 .code-review-graph/
+
+# Cross-validation temp splits + runs (large, regenerable)
+data_cv/

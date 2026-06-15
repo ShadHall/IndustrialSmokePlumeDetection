@@ -36,7 +36,10 @@ def detect_kind(state_dict: Mapping[str, Any]) -> ModelKind:
     keys = list(state_dict)
     if any(k.startswith("net.fc.") or k == "net.fc.weight" for k in keys):
         return "classifier"
-    if any("outc.conv" in k for k in keys):
+    # Both segmenters expose an ``outc`` head: the plain U-Net wraps it in an
+    # ``OutConv`` (keys ``net.outc.conv.*``); the ResNet-encoder U-Net uses a bare
+    # ``Conv2d`` (keys ``net.outc.weight``/``net.outc.bias``). Match either.
+    if any(k.startswith("net.outc.") for k in keys):
         return "segmenter"
     raise ValueError("cannot determine model kind from state_dict keys")
 
@@ -71,10 +74,14 @@ def load_bare_model(ckpt: Mapping[str, Any]) -> tuple[nn.Module, ModelKind]:
         # and want no network download during export.
         model: nn.Module = build_classifier(in_channels=in_channels, pretrained=False)
     else:
+        # pretrained=False: we load the checkpoint weights, not ImageNet ones, and
+        # want no network download during export (matters for unet_resnet34).
         model = build_segmenter(
             in_channels=int(hparams.get("in_channels", 4)),
             n_classes=int(hparams.get("n_classes", 1)),
             bilinear=bool(hparams.get("bilinear", True)),
+            architecture=str(hparams.get("architecture", "unet")),
+            pretrained=False,
         )
 
     model.load_state_dict(bare, strict=True)

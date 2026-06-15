@@ -20,9 +20,35 @@ def test_detect_kind_segmenter() -> None:
     )
 
 
+def test_detect_kind_resnet_segmenter() -> None:
+    # ResNetUNet's outc is a bare Conv2d (net.outc.weight), not an OutConv wrapper.
+    assert detect_kind({"net.outc.weight": 0, "net.conv1.weight": 0}) == "segmenter"
+
+
 def test_detect_kind_unknown_raises() -> None:
     with pytest.raises(ValueError, match="cannot determine model kind"):
         detect_kind({"net.something.weird": 0})
+
+
+def test_load_bare_resnet_segmenter_roundtrips() -> None:
+    net = build_segmenter(architecture="unet_resnet34", pretrained=False)
+    sd = {f"net.{k}": v for k, v in net.state_dict().items()}
+    ckpt = {
+        "state_dict": sd,
+        "hyper_parameters": {
+            "in_channels": 4,
+            "n_classes": 1,
+            "bilinear": True,
+            "architecture": "unet_resnet34",
+            "pretrained": True,  # ignored on load (we restore checkpoint weights)
+        },
+    }
+    model, kind = load_bare_model(ckpt)
+    assert kind == "segmenter"
+    x = torch.rand(1, 4, 96, 96)
+    with torch.no_grad():
+        assert model(x).shape == (1, 1, 96, 96)
+    assert torch.equal(model.state_dict()["outc.weight"], net.state_dict()["outc.weight"])
 
 
 def test_load_bare_segmenter_roundtrips() -> None:

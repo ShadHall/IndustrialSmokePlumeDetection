@@ -40,7 +40,7 @@ def main(argv: list[str] | None = None) -> int:
     done = 0
     # rasterio releases the GIL during decode, so threads parallelize the I/O.
     with ThreadPoolExecutor(max_workers=args.workers) as ex:
-        for _ in ex.map(lambda t: read_4band_120(t, cache=True), todo):
+        for _ in ex.map(lambda t: read_4band_120(t, cache=True, force=args.force), todo):
             done += 1
             if done % 2000 == 0:
                 print(f"  {done}/{len(todo)} ({time.time() - t0:.0f}s)", flush=True)

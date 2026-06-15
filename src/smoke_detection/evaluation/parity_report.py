@@ -7,7 +7,7 @@ measures on the test split. Pass deltas mirror ``docs/EVALUATION_PROTOCOL.md`` Â
 A report is a JSON-able dict::
 
     {
-      "metrics": {"<name>": {"ours", "paper", "delta", "pass_threshold", "gated", "pass"}},
+      "metrics": {"<name>": {"ours", "paper", "allowed_delta", "pass_threshold", "gated", "pass"}},
       "overall_pass": bool,            # all gated metrics passed
       "signature": "<sha256 of the body>",
     }
@@ -54,7 +54,9 @@ def _evaluate_metric(name: str, ours: float | None) -> dict[str, Any]:
     return {
         "ours": ours,
         "paper": paper,
-        "delta": signed_delta,
+        # The allowed delta budget vs paper (signed: -tolerance for higher-better
+        # metrics, +tolerance for lower-better). NOT the measured ours-paper gap.
+        "allowed_delta": signed_delta,
         "pass_threshold": threshold,
         "gated": True,
         "pass": bool(passed),

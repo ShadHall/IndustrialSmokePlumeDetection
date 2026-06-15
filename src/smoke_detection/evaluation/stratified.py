@@ -37,7 +37,8 @@ def per_group_classification_metrics(
     preds = (probs >= threshold).astype(int)
     group_arr = np.asarray(list(groups), dtype=object)
     out: dict[Any, dict[str, Any]] = {}
-    for g in sorted({*group_arr.tolist()}):
+    # Type-stable sort: groups can mix int months with the string "undated".
+    for g in sorted({*group_arr.tolist()}, key=lambda k: (isinstance(k, str), str(k))):
         mask = group_arr == g
         n = int(mask.sum())
         if n == 0:

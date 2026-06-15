@@ -12,6 +12,7 @@ transforms still run per-sample exactly as before. Pre-build the whole cache wit
 
 from __future__ import annotations
 
+import contextlib
 import os
 import tempfile
 from pathlib import Path
@@ -49,21 +50,23 @@ def _decode_tif(path: str | Path) -> np.ndarray:
     return _pad_to_120(data)
 
 
-def read_4band_120(path: str | Path, cache: bool = True) -> np.ndarray:
+def read_4band_120(path: str | Path, cache: bool = True, force: bool = False) -> np.ndarray:
     """Return the ``(4, 120, 120)`` float32 tile, using/writing the ``.npy`` cache.
 
-    On a cache hit, loads the ``.npy``. On a miss (or corrupt cache), decodes the
-    GeoTIFF and, if ``cache`` is set, writes the cache atomically (tmp + replace)
-    so concurrent data-loader workers never read a half-written file.
+    On a cache hit, loads the ``.npy``. On a miss/corrupt/empty cache (or when
+    ``force`` is set, which skips the read), decodes the GeoTIFF and, if ``cache``
+    is set, writes the cache atomically (tmp + replace) so concurrent data-loader
+    workers never read a half-written file.
     """
     cpath = cache_path_for(path)
-    if cache and os.path.exists(cpath):
+    if cache and not force and os.path.exists(cpath):
         try:
             return np.load(cpath)
-        except (OSError, ValueError):
-            pass  # corrupt/partial cache -> fall through and re-decode
+        except (OSError, ValueError, EOFError):
+            pass  # corrupt/partial/zero-byte cache -> fall through and re-decode
     data = _decode_tif(path)
     if cache:
+        tmp: str | None = None
         try:
             # Unique .npy temp in the same dir, then atomic replace, so concurrent
             # workers never observe a partial cache file. ".npy" suffix avoids
@@ -73,5 +76,9 @@ def read_4band_120(path: str | Path, cache: bool = True) -> np.ndarray:
             np.save(tmp, data)
             os.replace(tmp, cpath)
         except OSError:
-            pass
+            # Write failed (e.g. a concurrent os.replace race on Windows); the
+            # return value is still correct. Clean up the orphaned temp file.
+            if tmp is not None and os.path.exists(tmp):
+                with contextlib.suppress(OSError):
+                    os.remove(tmp)
     return data

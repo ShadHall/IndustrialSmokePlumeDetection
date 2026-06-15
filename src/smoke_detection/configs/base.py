@@ -5,7 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -38,9 +38,9 @@ class OptimConfig(BaseModel):
     weight_decay: float = 0.0
     scheduler: Literal["none", "cosine", "plateau"] = "none"
     # Phase-1 generalization knobs (default off => backward compatible).
-    label_smoothing: float = 0.0  # classifier BCE target smoothing (epsilon)
+    label_smoothing: float = Field(0.0, ge=0.0, le=1.0)  # classifier BCE target smoothing (epsilon)
     swa: bool = False  # Stochastic Weight Averaging (Lightning callback)
-    swa_lrs: float = 0.05  # SWA annealed learning rate
+    swa_lrs: float = Field(0.05, gt=0.0)  # SWA annealed learning rate
 
 
 class BaseConfig(BaseSettings):

@@ -43,3 +43,25 @@ def test_corrupt_cache_falls_back_to_decode(tmp_path) -> None:
     Path(cache_path_for(tif)).write_bytes(b"not a real npy")  # corrupt cache
     out = read_4band_120(tif)  # must re-decode, not raise
     np.testing.assert_array_equal(out, _decode_tif(tif))
+
+
+def test_zero_byte_cache_falls_back_to_decode(tmp_path) -> None:
+    # A 0-byte cache makes np.load raise EOFError (not OSError/ValueError).
+    rng = np.random.default_rng(3)
+    tif = tmp_path / "empty.tif"
+    _write_tif(tif, rng)
+    Path(cache_path_for(tif)).write_bytes(b"")  # zero-byte
+    out = read_4band_120(tif)  # must re-decode, not crash
+    np.testing.assert_array_equal(out, _decode_tif(tif))
+
+
+def test_force_rebuilds_stale_cache(tmp_path) -> None:
+    rng = np.random.default_rng(4)
+    tif = tmp_path / "stale.tif"
+    _write_tif(tif, rng)
+    np.save(cache_path_for(tif), np.zeros((4, 120, 120), dtype=np.float32))  # stale cache
+    assert read_4band_120(tif).sum() == 0  # cache hit returns stale zeros
+    fresh = read_4band_120(tif, force=True)  # force re-decode
+    np.testing.assert_array_equal(fresh, _decode_tif(tif))
+    assert fresh.sum() != 0
+    np.testing.assert_array_equal(read_4band_120(tif), _decode_tif(tif))  # cache updated

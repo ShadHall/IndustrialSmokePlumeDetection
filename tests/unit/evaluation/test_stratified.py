@@ -25,6 +25,15 @@ def test_per_group_metrics() -> None:
     assert m["B"]["recall"] is None  # no positives in group B
 
 
+def test_per_group_handles_mixed_dated_and_undated() -> None:
+    # Months (int) mixed with the "undated" string must not raise on sort.
+    probs = np.array([0.9, 0.2, 0.8])
+    labels = np.array([1, 0, 1])
+    groups = [1, "undated", 7]
+    m = per_group_classification_metrics(probs, labels, groups)
+    assert set(m) == {1, 7, "undated"}
+
+
 def test_max_softmax_confidence() -> None:
     conf = max_softmax_confidence(np.array([0.5, 0.9, 0.1]))
     np.testing.assert_allclose(conf, [0.5, 0.9, 0.9])

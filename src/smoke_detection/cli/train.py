@@ -133,6 +133,15 @@ def main(argv: list[str] | None = None) -> int:
 
     trainer = _build_trainer(cfg, monitor=monitor)
     trainer.fit(module, datamodule=datamodule)
+
+    # SWA transfers the averaged weights (+ updated BatchNorm) into the module only
+    # in on_train_end, AFTER ModelCheckpoint has written its files — so last.ckpt /
+    # the best checkpoint hold the NON-averaged model. Persist the averaged weights
+    # explicitly so downstream export/eval actually use the SWA model.
+    if cfg.optim.swa and trainer.checkpoint_callback is not None:
+        swa_path = Path(trainer.checkpoint_callback.dirpath) / "swa.ckpt"
+        trainer.save_checkpoint(str(swa_path))
+        log.info("Saved SWA-averaged checkpoint: %s", swa_path)
     return 0
 
 

@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import pytest
 import torch
 from lightning.pytorch.callbacks import StochasticWeightAveraging
+from pydantic import ValidationError
 
 from smoke_detection.cli.train import _build_trainer
 from smoke_detection.configs.base import OptimConfig
@@ -36,6 +38,15 @@ def test_optim_config_accepts_knobs() -> None:
     # Defaults are off (backward compatible).
     assert OptimConfig(lr=0.1).swa is False
     assert OptimConfig(lr=0.1).label_smoothing == 0.0
+
+
+def test_optim_config_rejects_invalid_knobs() -> None:
+    with pytest.raises(ValidationError):
+        OptimConfig(lr=0.1, label_smoothing=1.5)  # > 1
+    with pytest.raises(ValidationError):
+        OptimConfig(lr=0.1, label_smoothing=-0.1)  # < 0
+    with pytest.raises(ValidationError):
+        OptimConfig(lr=0.1, swa_lrs=0.0)  # must be > 0
 
 
 def test_swa_callback_wired_when_enabled(sample_classification_config) -> None:

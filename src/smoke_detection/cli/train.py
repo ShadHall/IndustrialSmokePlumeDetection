@@ -58,12 +58,15 @@ def _build_segmentation(cfg: SegmentationConfig):
         momentum=cfg.optim.momentum,
         weight_decay=cfg.optim.weight_decay,
         scheduler=cfg.optim.scheduler,
+        loss=cfg.model.loss,
     )
     datamodule = SegmentationDataModule(
         data_root=cfg.paths.data_root,
         batch_size=cfg.data.batch_size,
         num_workers=cfg.data.num_workers,
         crop_size=cfg.data.crop_size,
+        spectral_jitter=cfg.data.spectral_jitter,
+        gaussian_noise=cfg.data.gaussian_noise,
     )
     monitor = "val/loss"
     return module, datamodule, monitor

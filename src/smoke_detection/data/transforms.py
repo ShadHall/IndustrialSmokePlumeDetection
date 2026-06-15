@@ -27,6 +27,44 @@ class Normalize:
         return sample
 
 
+class SpectralJitter:
+    """Per-channel multiplicative gain jitter on the raw-DN image (anti-overfitting).
+
+    Each channel is scaled by an independent factor drawn from
+    ``U(1-strength, 1+strength)``. Applied BEFORE ``Normalize`` (simulates per-band
+    radiometric gain variation). The mask (``fpt``) is untouched. No-op at strength 0.
+    """
+
+    def __init__(self, strength: float = 0.0):
+        self.strength = float(strength)
+
+    def __call__(self, sample: dict) -> dict:
+        if self.strength > 0.0:
+            c = sample["img"].shape[0]
+            factors = np.random.uniform(
+                1.0 - self.strength, 1.0 + self.strength, size=(c, 1, 1)
+            ).astype(np.float32)
+            sample["img"] = (sample["img"] * factors).astype(np.float32)
+        return sample
+
+
+class GaussianNoise:
+    """Additive Gaussian noise on the (normalized) image (anti-overfitting).
+
+    ``std`` is in normalized units, so apply AFTER ``Normalize``. The mask is
+    untouched. No-op at std 0.
+    """
+
+    def __init__(self, std: float = 0.0):
+        self.std = float(std)
+
+    def __call__(self, sample: dict) -> dict:
+        if self.std > 0.0:
+            noise = np.random.normal(0.0, self.std, size=sample["img"].shape).astype(np.float32)
+            sample["img"] = (sample["img"] + noise).astype(np.float32)
+        return sample
+
+
 class Randomize:
     """Random horizontal/vertical flips and 90-degree rotations.
 

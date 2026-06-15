@@ -23,6 +23,7 @@ class SegmentationModule(L.LightningModule):
         momentum: float = 0.9,
         weight_decay: float = 0.0,
         scheduler: str = "none",
+        loss: str = "bce",
     ):
         super().__init__()
         self.save_hyperparameters()
@@ -37,6 +38,15 @@ class SegmentationModule(L.LightningModule):
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         return self.net(x)
 
+    @staticmethod
+    def _dice_loss(logits: torch.Tensor, y: torch.Tensor, eps: float = 1.0) -> torch.Tensor:
+        """Soft Dice loss on sigmoid probabilities (directly optimizes overlap / IoU)."""
+        probs = torch.sigmoid(logits)
+        dims = (1, 2, 3)
+        num = 2.0 * (probs * y).sum(dim=dims) + eps
+        den = probs.sum(dim=dims) + y.sum(dim=dims) + eps
+        return (1.0 - num / den).mean()
+
     def _shared_step(
         self, batch: dict[str, Any]
     ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
@@ -44,6 +54,8 @@ class SegmentationModule(L.LightningModule):
         y = batch["fpt"].float().unsqueeze(1)  # [B, 1, H, W]
         logits = self.net(x)
         loss = self.loss_fn(logits, y)
+        if self.hparams.loss == "bce_dice":
+            loss = loss + self._dice_loss(logits, y)
         return loss, logits, y
 
     def training_step(self, batch: dict[str, Any], batch_idx: int) -> torch.Tensor:

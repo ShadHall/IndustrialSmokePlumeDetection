@@ -20,7 +20,14 @@ from torchvision.transforms import Compose
 
 from smoke_detection.common.paths import segmentation_split
 from smoke_detection.data.tile_io import read_4band_120
-from smoke_detection.data.transforms import Normalize, RandomCrop, Randomize, ToTensor
+from smoke_detection.data.transforms import (
+    GaussianNoise,
+    Normalize,
+    RandomCrop,
+    Randomize,
+    SpectralJitter,
+    ToTensor,
+)
 
 
 def label_image_url_to_tif_key(image_url: str) -> str:
@@ -137,9 +144,23 @@ class SmokePlumeSegmentationDataset(Dataset):
         return sample
 
 
-def build_default_transform(crop_size: int = 90) -> Compose:
-    """Default training-time transform pipeline for segmentation."""
-    return Compose([Normalize(), Randomize(), RandomCrop(crop=crop_size), ToTensor()])
+def build_default_transform(
+    crop_size: int = 90, spectral_jitter: float = 0.0, gaussian_noise: float = 0.0
+) -> Compose:
+    """Training-time transform pipeline for segmentation (optional augmentation).
+
+    ``spectral_jitter`` (per-channel gain, pre-Normalize) and ``gaussian_noise``
+    (additive, post-Normalize) are anti-overfitting augmentations; both are no-ops
+    at 0.0 (the paper-parity default).
+    """
+    tfms: list = []
+    if spectral_jitter > 0.0:
+        tfms.append(SpectralJitter(spectral_jitter))
+    tfms.append(Normalize())
+    if gaussian_noise > 0.0:
+        tfms.append(GaussianNoise(gaussian_noise))
+    tfms += [Randomize(), RandomCrop(crop=crop_size), ToTensor()]
+    return Compose(tfms)
 
 
 def build_eval_transform() -> Compose:

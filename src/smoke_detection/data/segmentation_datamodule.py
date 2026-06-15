@@ -29,6 +29,8 @@ class SegmentationDataModule(L.LightningDataModule):
         batch_size: int = 16,
         num_workers: int = 4,
         crop_size: int = 90,
+        spectral_jitter: float = 0.0,
+        gaussian_noise: float = 0.0,
     ):
         super().__init__()
         self.save_hyperparameters()
@@ -37,9 +39,15 @@ class SegmentationDataModule(L.LightningDataModule):
         self.num_workers = _resolve_num_workers(num_workers)
         self.persistent_workers = self.num_workers > 0
         self.crop_size = crop_size
+        self.spectral_jitter = spectral_jitter
+        self.gaussian_noise = gaussian_noise
 
     def setup(self, stage: str | None = None) -> None:
-        train_tfm = build_default_transform(crop_size=self.crop_size)
+        train_tfm = build_default_transform(
+            crop_size=self.crop_size,
+            spectral_jitter=self.spectral_jitter,
+            gaussian_noise=self.gaussian_noise,
+        )
         eval_tfm = build_eval_transform()
         if stage in (None, "fit"):
             tr_img, tr_lbl = segmentation_split("train", self.data_root)

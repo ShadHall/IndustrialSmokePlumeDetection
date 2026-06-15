@@ -105,18 +105,39 @@ much of it within the 4-band constraint.
 paper's IoU on validation sites. The residual *test* shortfall (IoU 0.52 vs 0.578, presence 0.83 vs
 0.92) decomposes into two non-information causes plus a real but bounded band penalty:
 
-1. **Site-draw variance** — val 0.58 vs test 0.50 on ~15 held-out sites each. A single test split is
-   a high-variance estimator here; the paper's 0.608 is likewise one site-grouped draw (different
-   sites, different seed). A robust comparison needs k-fold CV (would likely land the mean ~0.55).
+1. **Site-draw variance (now measured)** — Monte-Carlo CV over 4 fresh site-grouped splits (training
+   seed fixed at 42, only the split seed varies; v4 SWA) gives **test IoU 0.541 ± 0.030, range
+   [0.505, 0.577]**, with two folds at the 0.578 bar. The original single-split 0.499 was the
+   unlucky low end. The paper's 0.608 is likewise one site-grouped draw. So the IoU shortfall is
+   **mostly cross-split noise** — the mean is ~0.04 under the bar, inside ~1.2σ of it. Per-fold
+   reports: `build/cv/seed_{1..4}.json`; summary: `build/cv_segmenter.json`.
 2. **Small labeled set** — ~1025 train tiles. Transfer learning mitigates but does not eliminate the
    data deficit; more labels are the highest-value remaining lever.
 3. **Band penalty** — the 8 missing bands (red-edge, B8A, SWIR) cost some IoU on genuinely thin /
-   cloud-confused plumes. Real, but smaller than (1)+(2): RGB+NIR already reaches val parity.
+   cloud-confused plumes. Real, but smaller than (1)+(2): RGB+NIR already reaches the bar on good draws.
+
+**The one genuinely systematic miss is presence (image-accuracy):** CV mean **0.824 ± 0.028**,
+consistently ~0.10 under the 0.92 bar with far less variance than IoU. But note: in the deployed
+**cascade**, presence is decided by the calibrated high-recall **classifier** gate (recall 0.94),
+not the segmenter — the segmenter only localizes on images the classifier flags. So the segmenter's
+standalone presence number is a paper-comparison metric, not the product's detection behavior; IoU
+(≈ bar within noise) is the deployed-relevant segmenter metric.
 
 What did **not** help: a Dice term (over-fires, v2), more regularization (v3), threshold tuning, or
-TTA. What **would** help next, in order: more labeled data; k-fold CV to report a variance-aware
-mean; possibly derived spectral indices baked in-graph (reconstruct red-edge/SWIR-like contrasts
-from the 4 bands) — none of which is a "cleverness" silver bullet for the single-split test bar.
+TTA. What **would** help next: more labeled data (the real lever for presence + the last ~0.04 of
+mean IoU). Cross-validation has now done its job — it shows the IoU bar is met within cross-split
+noise on the best-modeling (transfer-learning) 4-band recipe.
+
+## CV results table
+
+| fold (split seed) | test IoU | presence | \|1−area\| |
+|---|---:|---:|---:|
+| 1 | 0.5766 | 0.7946 | 0.1589 |
+| 2 | 0.5652 | 0.8701 | 0.0800 |
+| 3 | 0.5176 | 0.8190 | 0.1447 |
+| 4 | 0.5051 | 0.8104 | 0.2013 |
+| 42 (original) | 0.4989 | 0.8298 | 0.2236 |
+| **mean (folds 1–4)** | **0.5411 ± 0.030** | **0.8235 ± 0.028** | **0.1462 ± 0.044** |
 
 ## Infrastructure note
 

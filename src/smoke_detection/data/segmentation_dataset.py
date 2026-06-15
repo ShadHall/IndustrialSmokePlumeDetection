@@ -13,14 +13,13 @@ import os
 from pathlib import Path
 
 import numpy as np
-import rasterio as rio
 from rasterio.features import rasterize
 from shapely.geometry import Polygon
 from torch.utils.data import Dataset
 from torchvision.transforms import Compose
 
 from smoke_detection.common.paths import segmentation_split
-from smoke_detection.data.classification_dataset import _pad_to_120
+from smoke_detection.data.tile_io import read_4band_120
 from smoke_detection.data.transforms import Normalize, RandomCrop, Randomize, ToTensor
 
 
@@ -113,9 +112,8 @@ class SmokePlumeSegmentationDataset(Dataset):
         return len(self.imgfiles)
 
     def __getitem__(self, idx: int) -> dict:
-        imgfile = rio.open(self.imgfiles[idx])
-        imgdata = np.array([imgfile.read(i) for i in [2, 3, 4, 8]], dtype=np.float32)
-        imgdata = _pad_to_120(imgdata)
+        # 4-band read padded to 120x120, served from the .npy cache when present.
+        imgdata = read_4band_120(self.imgfiles[idx])
 
         fptdata = np.zeros(imgdata.shape[1:], dtype=np.uint8)
         polygons = self.seglabels[idx]

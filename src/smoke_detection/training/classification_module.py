@@ -22,6 +22,7 @@ class ClassificationModule(L.LightningModule):
         momentum: float = 0.9,
         weight_decay: float = 0.0,
         scheduler: str = "none",
+        label_smoothing: float = 0.0,
     ):
         super().__init__()
         self.save_hyperparameters()
@@ -42,7 +43,12 @@ class ClassificationModule(L.LightningModule):
         x = batch["img"]
         y = batch["lbl"].float().reshape(-1, 1)
         logits = self.net(x)
-        loss = self.loss_fn(logits, y)
+        # Label smoothing pulls hard 0/1 targets toward 0.5 by epsilon, a mild
+        # regularizer against over-confidence (helps OOD calibration). Metrics
+        # below still use the hard labels `y`.
+        eps = float(self.hparams.label_smoothing)
+        target = y * (1.0 - eps) + 0.5 * eps if eps > 0.0 else y
+        loss = self.loss_fn(logits, target)
         return loss, logits, y
 
     def training_step(self, batch: dict[str, Any], batch_idx: int) -> torch.Tensor:

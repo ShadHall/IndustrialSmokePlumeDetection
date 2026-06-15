@@ -37,6 +37,10 @@ class OptimConfig(BaseModel):
     momentum: float = 0.9
     weight_decay: float = 0.0
     scheduler: Literal["none", "cosine", "plateau"] = "none"
+    # Phase-1 generalization knobs (default off => backward compatible).
+    label_smoothing: float = 0.0  # classifier BCE target smoothing (epsilon)
+    swa: bool = False  # Stochastic Weight Averaging (Lightning callback)
+    swa_lrs: float = 0.05  # SWA annealed learning rate
 
 
 class BaseConfig(BaseSettings):

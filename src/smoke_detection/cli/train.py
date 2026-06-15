@@ -6,7 +6,11 @@ import argparse
 from pathlib import Path
 
 import lightning as L
-from lightning.pytorch.callbacks import LearningRateMonitor, ModelCheckpoint
+from lightning.pytorch.callbacks import (
+    LearningRateMonitor,
+    ModelCheckpoint,
+    StochasticWeightAveraging,
+)
 from lightning.pytorch.loggers import TensorBoardLogger
 
 from smoke_detection.common.logging import get_logger
@@ -32,6 +36,7 @@ def _build_classification(cfg: ClassificationConfig):
         momentum=cfg.optim.momentum,
         weight_decay=cfg.optim.weight_decay,
         scheduler=cfg.optim.scheduler,
+        label_smoothing=cfg.optim.label_smoothing,
     )
     datamodule = ClassificationDataModule(
         data_root=cfg.paths.data_root,
@@ -79,6 +84,11 @@ def _build_trainer(cfg: BaseConfig, monitor: str) -> L.Trainer:
     )
     lr_cb = LearningRateMonitor(logging_interval="epoch")
     figures_cb = TrainingFiguresCallback()
+    callbacks: list[L.Callback] = [checkpoint_cb, lr_cb, figures_cb]
+    if cfg.optim.swa:
+        # SWA averages weights over the tail of training for a flatter minimum
+        # (better generalization). Lightning swaps in the averaged weights at fit end.
+        callbacks.append(StochasticWeightAveraging(swa_lrs=cfg.optim.swa_lrs))
     return L.Trainer(
         max_epochs=cfg.trainer.max_epochs,
         accelerator=cfg.trainer.accelerator,
@@ -90,7 +100,7 @@ def _build_trainer(cfg: BaseConfig, monitor: str) -> L.Trainer:
         fast_dev_run=cfg.trainer.fast_dev_run,
         default_root_dir=str(cfg.paths.output_dir),
         logger=logger,
-        callbacks=[checkpoint_cb, lr_cb, figures_cb],
+        callbacks=callbacks,
     )
 
 

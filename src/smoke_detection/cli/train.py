@@ -11,7 +11,7 @@ from lightning.pytorch.callbacks import (
     ModelCheckpoint,
     StochasticWeightAveraging,
 )
-from lightning.pytorch.loggers import TensorBoardLogger
+from lightning.pytorch.loggers import CSVLogger
 
 from smoke_detection.common.logging import get_logger
 from smoke_detection.common.seed import seed_everything
@@ -73,7 +73,11 @@ def _build_segmentation(cfg: SegmentationConfig):
 
 
 def _build_trainer(cfg: BaseConfig, monitor: str) -> L.Trainer:
-    logger = TensorBoardLogger(
+    # CSVLogger (not TensorBoardLogger): TB's async event-file writer crashed a
+    # long Windows training run with PermissionError on the .tfevents file mid-fit.
+    # CSV writes synchronously at epoch boundaries (no background thread, far lower
+    # file-lock collision risk) and still exposes ``log_dir`` for the figures callback.
+    logger = CSVLogger(
         save_dir=str(cfg.paths.output_dir),
         name=cfg.paths.experiment_name,
     )

@@ -8,6 +8,7 @@ from smoke_detection.evaluation.stratified import (
     max_softmax_confidence,
     ood_reject_threshold,
     per_group_classification_metrics,
+    recall_threshold,
 )
 
 
@@ -37,6 +38,22 @@ def test_per_group_handles_mixed_dated_and_undated() -> None:
 def test_max_softmax_confidence() -> None:
     conf = max_softmax_confidence(np.array([0.5, 0.9, 0.1]))
     np.testing.assert_allclose(conf, [0.5, 0.9, 0.9])
+
+
+def test_recall_threshold_achieves_target() -> None:
+    rng = np.random.default_rng(0)
+    # 1000 positives with prob ~ U(0,1); 95% recall -> threshold near the 5th pctile.
+    probs = np.concatenate([rng.uniform(0, 1, 1000), rng.uniform(0, 1, 1000)])
+    labels = np.concatenate([np.ones(1000), np.zeros(1000)])
+    thr = recall_threshold(probs, labels, target_recall=0.95)
+    achieved = float((probs[labels == 1] >= thr).mean())
+    assert abs(achieved - 0.95) < 0.02
+    # Higher target recall -> lower (more permissive) threshold.
+    assert recall_threshold(probs, labels, 0.99) <= recall_threshold(probs, labels, 0.90)
+
+
+def test_recall_threshold_no_positives() -> None:
+    assert recall_threshold(np.array([0.3, 0.7]), np.array([0, 0]), 0.95) == 0.0
 
 
 def test_ood_reject_threshold_keeps_fraction() -> None:

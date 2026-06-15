@@ -62,6 +62,22 @@ def max_softmax_confidence(probs: np.ndarray) -> np.ndarray:
     return np.maximum(p, 1.0 - p)
 
 
+def recall_threshold(probs: np.ndarray, labels: np.ndarray, target_recall: float = 0.95) -> float:
+    """Decision threshold achieving ``target_recall`` on the positives.
+
+    The classifier pre-gate must be high-recall (missing a plume is unsafe), so the
+    gate threshold is set well below 0.5: the ``(1 - target_recall)`` quantile of
+    the positive-class probabilities. Tune on validation, evaluate on test/OOD.
+    Returns 0.0 if there are no positives.
+    """
+    p = np.asarray(probs, dtype=np.float64).reshape(-1)
+    y = np.asarray(labels).astype(int).reshape(-1)
+    pos = p[y == 1]
+    if pos.size == 0:
+        return 0.0
+    return float(np.quantile(pos, 1.0 - target_recall))
+
+
 def ood_reject_threshold(confidences: np.ndarray, keep_fraction: float = 0.95) -> float:
     """Confidence threshold that keeps ``keep_fraction`` of (ID) samples.
 

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-import platform
+import sys
 from pathlib import Path
 
 import lightning as L
@@ -14,6 +14,12 @@ from smoke_detection.data.segmentation_dataset import (
     build_default_transform,
     build_eval_transform,
 )
+
+
+def _resolve_num_workers(requested: int) -> int:
+    """Force single-process loading under pytest (Windows worker-spawn is flaky in
+    the test runner), otherwise honor the requested worker count."""
+    return 0 if "pytest" in sys.modules else requested
 
 
 class SegmentationDataModule(L.LightningDataModule):
@@ -28,7 +34,8 @@ class SegmentationDataModule(L.LightningDataModule):
         self.save_hyperparameters()
         self.data_root = Path(data_root).resolve()
         self.batch_size = batch_size
-        self.num_workers = 0 if platform.system() == "Windows" else num_workers
+        self.num_workers = _resolve_num_workers(num_workers)
+        self.persistent_workers = self.num_workers > 0
         self.crop_size = crop_size
 
     def setup(self, stage: str | None = None) -> None:
@@ -58,6 +65,7 @@ class SegmentationDataModule(L.LightningDataModule):
             batch_size=self.batch_size,
             num_workers=self.num_workers,
             pin_memory=True,
+            persistent_workers=self.persistent_workers,
             sampler=sampler,
         )
 
@@ -67,6 +75,7 @@ class SegmentationDataModule(L.LightningDataModule):
             batch_size=self.batch_size,
             num_workers=self.num_workers,
             pin_memory=True,
+            persistent_workers=self.persistent_workers,
         )
 
     def test_dataloader(self) -> DataLoader:
@@ -75,4 +84,5 @@ class SegmentationDataModule(L.LightningDataModule):
             batch_size=self.batch_size,
             num_workers=self.num_workers,
             pin_memory=True,
+            persistent_workers=self.persistent_workers,
         )

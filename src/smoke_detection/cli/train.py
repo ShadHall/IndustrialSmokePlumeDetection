@@ -117,6 +117,11 @@ def main(argv: list[str] | None = None) -> int:
 
     cfg = load_config(args.config, overrides=args.override)
     seed_everything(cfg.seed, deterministic=cfg.trainer.deterministic)
+    # Use TF32 tensor cores for fp32 matmuls (big speedup on the RTX 3070, ample
+    # precision for training; avoids the fp16/AMP NaN seen with the high paper LRs).
+    import torch
+
+    torch.set_float32_matmul_precision("high")
     log.info("Loaded config: task=%s experiment=%s", cfg.task, cfg.paths.experiment_name)
 
     if isinstance(cfg, ClassificationConfig):

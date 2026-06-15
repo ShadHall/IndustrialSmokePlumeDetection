@@ -34,6 +34,7 @@ from smoke_detection.configs.loader import load_config
 from smoke_detection.configs.segmentation import SegmentationConfig
 from smoke_detection.data.classification_datamodule import ClassificationDataModule
 from smoke_detection.data.segmentation_datamodule import SegmentationDataModule
+from smoke_detection.evaluation.paper_metrics import segmentation_paper_metrics
 from smoke_detection.evaluation.parity_report import build_parity_report
 from smoke_detection.training.classification_module import ClassificationModule
 from smoke_detection.training.segmentation_module import SegmentationModule
@@ -97,60 +98,48 @@ def _parity_classification(cfg: ClassificationConfig, ckpt: Path) -> dict[str, f
 
 
 def _parity_segmentation(cfg: SegmentationConfig, ckpt: Path) -> dict[str, float | None]:
+    # Compute the three metrics EXACTLY as the paper (HSG-AIML segmentation/eval.py):
+    # per-image IoU over both-positive images, presence image-accuracy, and mean
+    # area-ratio. The module's torchmetrics (global Jaccard) are NOT paper-comparable.
     dm = SegmentationDataModule(
         data_root=cfg.paths.data_root,
-        batch_size=1,
+        batch_size=16,
         num_workers=cfg.data.num_workers,
         crop_size=cfg.data.crop_size,
     )
     module = SegmentationModule.load_from_checkpoint(str(ckpt), weights_only=False)
-    trainer = Trainer(
-        accelerator=cfg.trainer.accelerator,
-        devices=cfg.trainer.devices,
-        logger=False,
-        enable_checkpointing=False,
-    )
-    results = trainer.test(module, datamodule=dm, verbose=False)
-    iou = results[0].get("test/iou") if results else None
-    img_acc = results[0].get("test/img_acc") if results else None
-
-    # Area-ratio needs manual computation — mirror eval.py logic.
+    device = "cuda" if torch.cuda.is_available() else "cpu"
+    module.eval().to(device)
     dm.setup(stage="test")
-    module.eval()
-    abs_errors: list[float] = []
+    probs_list: list[np.ndarray] = []
+    masks_list: list[np.ndarray] = []
     with torch.no_grad():
         for batch in dm.test_dataloader():
-            y = batch["fpt"].float().unsqueeze(1).to(module.device)
-            logits = module(batch["img"].to(module.device))
-            preds = (logits >= 0).float()
-            for k in range(y.shape[0]):
-                a_pred = float(preds[k].sum())
-                a_true = float(y[k].sum())
-                if a_true == 0:
-                    continue
-                abs_errors.append(abs(1.0 - a_pred / a_true))
-    mean_abs_err = float(np.mean(abs_errors)) if abs_errors else None
+            logits = module(batch["img"].to(device))
+            probs_list.append(torch.sigmoid(logits)[:, 0].cpu().numpy())
+            masks_list.append(batch["fpt"].cpu().numpy())
+    metrics = segmentation_paper_metrics(np.concatenate(probs_list), np.concatenate(masks_list))
 
-    print("\n=== Segmentation parity (vs. Mommert et al. 2020, Table 1 / abstract) ===")
+    print("\n=== Segmentation parity (vs. Mommert et al. 2020, Table 1; paper-exact metrics) ===")
     _print_table(
         [
-            ("test IoU", float(iou) if iou is not None else None, PAPER["segmentation_iou"]),
+            ("test IoU", metrics["segmentation_iou"], PAPER["segmentation_iou"]),
             (
                 "test image acc",
-                float(img_acc) if img_acc is not None else None,
+                metrics["segmentation_img_accuracy"],
                 PAPER["segmentation_img_accuracy"],
             ),
             (
                 "mean |1 - area_ratio|",
-                mean_abs_err,
+                metrics["segmentation_area_ratio_abs_error"],
                 PAPER["segmentation_area_ratio_abs_error"],
             ),
         ]
     )
     return {
-        "segmentation_iou": float(iou) if iou is not None else None,
-        "segmentation_img_accuracy": float(img_acc) if img_acc is not None else None,
-        "segmentation_area_ratio_abs_error": mean_abs_err,
+        "segmentation_iou": metrics["segmentation_iou"],
+        "segmentation_img_accuracy": metrics["segmentation_img_accuracy"],
+        "segmentation_area_ratio_abs_error": metrics["segmentation_area_ratio_abs_error"],
     }
 
 

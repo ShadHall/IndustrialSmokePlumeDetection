@@ -28,6 +28,17 @@ PACT_MANIFEST_KEYS = frozenset(
 )
 
 
+def _validate_shape(value: object, field: str) -> Shape:
+    """Validate a shape is a list of ``int | None`` (bools rejected); return it."""
+    if not isinstance(value, list):
+        raise ValueError(f"manifest {field} must be a list, got {type(value).__name__}")
+    for dim in value:
+        # bool is an int subclass; a True/False dim is a malformed shape.
+        if dim is not None and (isinstance(dim, bool) or not isinstance(dim, int)):
+            raise ValueError(f"manifest {field} dims must be int or null, got {dim!r}")
+    return value
+
+
 @dataclass(frozen=True)
 class BundleManifest:
     """Sidecar manifest for one frozen ONNX model in a plume-detection bundle."""
@@ -55,14 +66,20 @@ class BundleManifest:
         """Parse a manifest JSON string into a BundleManifest.
 
         Shapes load back as lists with ``None`` preserved for dynamic dims.
+
+        Raises:
+            KeyError: on a missing required field.
+            ValueError: on a shape that is not a list of int|null (a malformed
+                shape would otherwise surface later as a misleading I/O-contract
+                MODEL_CORRUPT rather than a clear manifest error).
         """
         data = json.loads(text)
         return cls(
             version=str(data["version"]),
             model_repo_sha=str(data["model_repo_sha"]),
             dataset_hash=str(data["dataset_hash"]),
-            input_shape=list(data["input_shape"]),
-            output_shape=list(data["output_shape"]),
+            input_shape=_validate_shape(data["input_shape"], "input_shape"),
+            output_shape=_validate_shape(data["output_shape"], "output_shape"),
             sha256=str(data["sha256"]),
             model_kind=data["model_kind"],
             temperature=float(data["temperature"]),

@@ -42,6 +42,13 @@ def test_goldenset_requires_one_target() -> None:
         GoldenSet(input_tensors=np.zeros((1, 4, 8, 8), dtype=np.float32))
 
 
+def test_load_golden_raises_on_inputs_only_dir(tmp_path) -> None:
+    # A directory with input_tensor.npy but neither target file is malformed.
+    np.save(tmp_path / "input_tensor.npy", np.zeros((1, 4, 8, 8), dtype=np.float32))
+    with pytest.raises(FileNotFoundError):
+        load_golden(tmp_path)
+
+
 def test_scenes_iterator_segmenter() -> None:
     gs = GoldenSet(
         input_tensors=np.random.rand(2, 4, 8, 8).astype(np.float32),

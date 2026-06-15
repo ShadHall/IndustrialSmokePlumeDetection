@@ -46,6 +46,16 @@ def test_geographic_split_no_site_leakage() -> None:
     holdout_sites = {site_id(b) for b in split["holdout"]}
     assert train_sites.isdisjoint(holdout_sites)  # a site is never in both
     assert len(holdout_sites) >= 1
+    assert len(train_sites) >= 1  # non-degenerate: not everything held out
+
+
+def test_acquisition_date_invalid_calendar_date() -> None:
+    # Regex matches but the date is impossible (month 13 / day 40) -> None.
+    assert acquisition_date("10003_2019-13-40T10_00_00.000Z_0.tif") is None
+
+
+def test_choose_holdout_sites_empty_input() -> None:
+    assert choose_holdout_sites([]) == set()
 
 
 def test_choose_holdout_sites_is_seeded_and_fractional() -> None:

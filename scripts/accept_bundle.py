@@ -170,8 +170,9 @@ def accept_classifier(
     """Classifier gate: hash + I/O contract + golden recall@threshold + worst latency.
 
     Recall (TP / positives) is the safety-critical metric: a pre-gate that drops
-    real plumes is unsafe, so the gate fails unless recall >= ``min_recall``. With
-    no positive golden labels recall is vacuously 1.0.
+    real plumes is unsafe, so the gate fails unless recall >= ``min_recall``. The
+    gate is **fail-closed**: a golden set with no positive labels cannot
+    demonstrate recall and is rejected (mirrors the segmenter's ``bool(ious)`` guard).
     """
     hash_ok = verify_hash(artifact_path, manifest.sha256)
     contract_ok = verify_io_contract(
@@ -190,9 +191,12 @@ def accept_classifier(
         if is_pos:
             tp += int(pred)
             fn += int(not pred)
-    recall = 1.0 if (tp + fn) == 0 else tp / (tp + fn)
+    n_positives = tp + fn
+    recall = 1.0 if n_positives == 0 else tp / n_positives
     accuracy = correct / total if total else 0.0
-    recall_ok = recall >= min_recall
+    # Fail closed: with no positive golden labels recall is vacuous, so the
+    # high-recall safety property is undemonstrated and the gate must NOT pass.
+    recall_ok = n_positives > 0 and recall >= min_recall
     latency_ok = worst_latency_ms <= max_latency_ms
     accepted = hash_ok and contract_ok and recall_ok and latency_ok
     detail = (
@@ -321,7 +325,9 @@ def main() -> int:
         expected_output=seg_out,
         min_iou=args.seg_min_iou,
         max_latency_ms=args.max_latency_ms,
-        iou_threshold=seg_man.recommended_threshold,
+        # PACT parity: the golden-IoU gate binarizes at a fixed 0.5 (PACT's
+        # accept_artifact default). recommended_threshold is the consumer's
+        # deployment mask threshold (manifest), a separate concern from intake.
     )
     cascade = accept_cascade(clf, seg)
     _print_report(cascade)

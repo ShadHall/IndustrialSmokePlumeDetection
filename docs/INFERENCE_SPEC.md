@@ -133,7 +133,8 @@ average pool + U-Net adaptive skip-padding both accept variable input).
 | Output contains `NaN`/`inf` | Reject the frame result (PACT maps this to `INFERENCE_NAN`; already implemented in `OnnxDetector.detect`). Emit no detection. |
 | All-zero input frame | Classifier should score low (empty); the gate emits an empty result. Must not raise. |
 | All-saturated input (sensor bloom / lens flare) | Treated as OOD: expect `ood_score < ood_reject_below`; route to segmenter or flag, do not silently emit a confident mask. |
-| Wrong dtype / channel count / rank | Caught at load by the I/O-contract check (`verify_io_contract`); a mismatching artifact is rejected before flight (MODEL_CORRUPT). |
+| Wrong channel count / rank | Caught at load by the I/O-contract check (`verify_io_contract`, shape-only); a mismatching artifact is rejected before flight (MODEL_CORRUPT). |
+| Wrong dtype | Not a contract check (`verify_io_contract` is shape-only). The consumer coerces the frame to float32 at runtime (`OnnxDetector.detect` does `np.asarray(..., dtype=np.float32)`); onnxruntime also enforces the graph's input dtype. |
 
 A dedicated rejection-input test set (cosmic-ray hit, lens-flare, all-cloud, pure-noise) is built in
 Phase B per [`EVALUATION_PROTOCOL.md`](EVALUATION_PROTOCOL.md) §4.

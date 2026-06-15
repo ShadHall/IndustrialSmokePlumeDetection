@@ -59,6 +59,15 @@ def test_sign_report_is_deterministic() -> None:
     assert sign_report(body) == sign_report(dict(body))
 
 
+def test_sign_report_canonical_across_insertion_order() -> None:
+    # The load-bearing property: signature is invariant to key insertion order
+    # (sort_keys=True). Two dicts with the same pairs in different order match.
+    a = {"metrics": {"x": 1}, "overall_pass": True}
+    b = {"overall_pass": True, "metrics": {"x": 1}}
+    assert list(a) != list(b)  # genuinely different insertion order
+    assert sign_report(a) == sign_report(b)
+
+
 def test_targets_cover_blocking_metrics() -> None:
     assert {
         "classification_accuracy",

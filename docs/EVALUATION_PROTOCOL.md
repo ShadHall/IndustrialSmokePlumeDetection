@@ -37,16 +37,19 @@ report** with `pass`/`fail` per metric and a non-zero exit on any blocking failu
 ## B. OOD floor
 
 The OOD bar protects on-orbit generalization: performance must not collapse on data unlike the
-training distribution. Three holdout axes, each a disjoint slice of the Zenodo data:
+training distribution. Two holdout axes are built today from prepared-image basenames
+(`scripts/build_splits.py`); a third (plume-type) is deferred pending external data:
 
-| Axis | Construction (from Zenodo metadata / filenames) |
-|------|--------------------------------------------------|
-| **Geographic** | Hold out whole geographic regions (cluster sites by lat/lon; site-ID is the prefix before the first `_` in the filename, already the split unit in `prepare_dataset.py`). |
-| **Seasonal** | Hold out acquisition months (e.g. train on spring/summer, test on autumn/winter) from the tile timestamp. |
-| **Plume-type** | Hold out source/industry categories (e.g. power plants vs. steel vs. cement) where labels permit. |
+| Axis | Construction (from prepared-image basenames) | Status |
+|------|----------------------------------------------|--------|
+| **Geographic** | **Seeded random whole-site holdout** — each site id (basename prefix before the first `_`) is a fixed ground location, so held-out sites approximate unseen geographic regions. (True lat/lon clustering would need GeoTIFF georeferencing, not yet parsed.) | built |
+| **Seasonal** | Hold out acquisition months (e.g. train spring/summer, test autumn/winter) from the timestamp in the basename. | built |
+| **Plume-type** | Hold out source/industry categories (power plants vs. steel vs. cement). | **deferred** — needs an external EPRTR source-category mapping not present in the dataset |
 
-Splits are written to `data/splits/{geographic,seasonal,plume_type}.json`, seeded (`seed=42`), with
-**no site appearing in more than one split** (no leakage across the grouped boundary).
+Splits are written to `data/splits/{seasonal,geographic}.json` (plume-type not yet produced).
+The **geographic** split guarantees **no site appears in both its train and holdout** (seeded,
+`seed=42`); the **seasonal** split partitions by month independently of site, so the two axes are
+separate partitions of the same data, not a single global disjoint partition.
 
 ### Defined floor (the bar)
 
@@ -58,7 +61,8 @@ For each OOD holdout, **single forward pass**:
 | **Classifier recall** | **≥ 0.90** | safety-critical: the pre-gate must not silently drop real plumes OOD (this is what makes cascade gating safe) |
 | Segmenter IoU | ≥ 0.45 | tolerate a larger relative drop; segmentation degrades faster OOD |
 
-A bundle **passes bar B** iff every model clears its floor on **all three** OOD axes. The classifier
+A bundle **passes bar B** iff every model clears its floor on **both built** OOD axes (seasonal +
+geographic); the plume-type axis is added to the bar once its EPRTR mapping is sourced. The classifier
 recall floor is the load-bearing one — it backs the safety claim in
 [`INFERENCE_SPEC.md`](INFERENCE_SPEC.md) §4. These floors are the committed definition required by
 the goal; they may be tightened (never loosened) once the first OOD numbers land, with any change

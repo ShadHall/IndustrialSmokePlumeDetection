@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import json
 
+import pytest
+
 from smoke_detection.export.manifest import PACT_MANIFEST_KEYS, BundleManifest
 
 
@@ -25,6 +27,25 @@ def _manifest() -> BundleManifest:
             "dataset_commit": "ds456",
         },
     )
+
+
+def test_from_json_missing_field_raises() -> None:
+    with pytest.raises(KeyError):
+        BundleManifest.from_json(json.dumps({"version": "v0.3.0"}))
+
+
+def test_from_json_non_numeric_temperature_raises() -> None:
+    data = json.loads(_manifest().to_json())
+    data["temperature"] = "hot"
+    with pytest.raises(ValueError, match="could not convert|float"):
+        BundleManifest.from_json(json.dumps(data))
+
+
+def test_from_json_rejects_malformed_shape() -> None:
+    data = json.loads(_manifest().to_json())
+    data["input_shape"] = [1, 4, "H", "W"]  # symbolic strings, not int|null
+    with pytest.raises(ValueError, match="input_shape"):
+        BundleManifest.from_json(json.dumps(data))
 
 
 def test_manifest_roundtrips(tmp_path) -> None:
